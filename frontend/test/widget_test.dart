@@ -1,30 +1,71 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:yatrio/main.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yatrio/app.dart';
+import 'package:yatrio/core/routing/route_names.dart';
+import 'package:yatrio/core/theme/app_text_styles.dart';
+import 'package:yatrio/state/app_state.dart';
+import 'package:yatrio/state/journey_state.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  setUpAll(() {
+    AppTextStyles.useGoogleFonts = false;
   });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets(
+    'First-launch flow: Splash -> Onboarding -> City Selection -> Home',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final appState = AppState();
+      final journeyState = JourneyState(autoStartTicker: false);
+      addTearDown(() {
+        appState.dispose();
+        journeyState.dispose();
+      });
+
+      await tester.pumpWidget(
+        YatrioApp(
+          appState: appState,
+          journeyState: journeyState,
+          initialLocation: RoutePaths.splash,
+          splashDelay: const Duration(milliseconds: 50),
+        ),
+      );
+
+      expect(find.text('Yatrio'), findsOneWidget);
+      expect(find.text('Powered by Delhi'), findsOneWidget);
+
+      // Wait for splash auto-navigation to Onboarding
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome to Yatrio'), findsOneWidget);
+      expect(find.text('Get Started'), findsOneWidget);
+
+      await tester.tap(find.text('Get Started'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Select City'), findsOneWidget);
+      expect(find.text('Delhi'), findsOneWidget);
+      expect(find.text('Bhopal'), findsNothing);
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hello Traveller!'), findsOneWidget);
+      expect(find.text('Where do you want to go?'), findsOneWidget);
+      expect(find.text('My Favourites'), findsOneWidget);
+      expect(find.text('Live Buses'), findsOneWidget);
+    },
+  );
 }
